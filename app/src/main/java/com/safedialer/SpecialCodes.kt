@@ -24,6 +24,8 @@ object SpecialCodes {
         data class Refused(val message: String) : Result()
         /** USSD code – the caller should place it as a call. */
         object PlaceAsCall : Result()
+        /** USSD code like *123# – send with TelephonyManager.sendUssdRequest. */
+        data class Ussd(val code: String) : Result()
         /** *#06# – IMEI list, or empty if Android does not let this app read it. */
         data class Imei(val lines: List<String>) : Result()
     }
@@ -118,7 +120,8 @@ object SpecialCodes {
             }
         }
 
-        // Anything else ending in '#' (e.g. *123#, *121#) is USSD – send it like a call.
+        // Anything else ending in '#' (e.g. *123#, *121#, *333#) is USSD.
+        if (s.endsWith("#")) return Result.Ussd(s)
         return Result.PlaceAsCall
     }
 }

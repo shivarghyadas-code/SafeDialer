@@ -208,8 +208,94 @@ class MainActivity : AppCompatActivity() {
                 setNumber("")
             }
             is SpecialCodes.Result.Imei -> { setNumber(""); showImei(r.lines) }
+            is SpecialCodes.Result.Ussd -> { setNumber(""); runUssd(r.code) }
             SpecialCodes.Result.PlaceAsCall -> { placeCall(s); setNumber("") }
             SpecialCodes.Result.NotSpecial -> placeCall(s)
+        }
+    }
+
+    // ======================= USSD (*123#, *333# …) =======================
+
+    /** Asks which SIM (if two are active), then sends the USSD code on that SIM. */
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun runUssd(code: String) {
+        val needed = listOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE)
+            .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (needed.isNotEmpty()) {
+            permLauncher.launch(needed.toTypedArray())
+            toast("Allow the permissions, then type the code again.")
+            return
+        }
+        val subs = try {
+            getSystemService(android.telephony.SubscriptionManager::class.java)
+                ?.activeSubscriptionInfoList.orEmpty()
+        } catch (_: Exception) { emptyList() }
+
+        if (subs.size > 1) {
+            val labels = subs.map { "SIM ${it.simSlotIndex + 1}  ·  ${it.carrierName ?: it.displayName}" }
+            AlertDialog.Builder(this)
+                .setTitle("Send $code using")
+                .setItems(labels.toTypedArray()) { _, which ->
+                    sendUssd(code, subs[which].subscriptionId, labels[which])
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        } else {
+            val s = subs.firstOrNull()
+            val label = s?.let { "SIM ${it.simSlotIndex + 1}  ·  ${it.carrierName ?: it.displayName}" } ?: "SIM"
+            sendUssd(code, s?.subscriptionId ?: android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID, label)
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun sendUssd(code: String, subId: Int, simLabel: String) {
+        val base = getSystemService(android.telephony.TelephonyManager::class.java)
+        val tm = if (subId != android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID)
+            base.createForSubscriptionId(subId) else base
+
+        val waiting = AlertDialog.Builder(this)
+            .setTitle(code)
+            .setMessage("Sending on $simLabel…\nPlease wait for the operator's reply.")
+            .setCancelable(true)
+            .show()
+
+        val callback = object : android.telephony.TelephonyManager.UssdResponseCallback() {
+            override fun onReceiveUssdResponse(
+                telephonyManager: android.telephony.TelephonyManager,
+                request: String, response: CharSequence
+            ) {
+                waiting.dismiss()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("$code  ·  $simLabel")
+                    .setMessage(response)
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+
+            override fun onReceiveUssdResponseFailed(
+                telephonyManager: android.telephony.TelephonyManager,
+                request: String, failureCode: Int
+            ) {
+                waiting.dismiss()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Operator did not accept $code")
+                    .setMessage(
+                        "$simLabel replied with an error.\n\n" +
+                            "• Check the code is right for this SIM's operator:\n" +
+                            "   Jio: *333#   Airtel: *123#   Vi: *199#   BSNL: *123#\n" +
+                            "• Make sure the SIM has network signal (not airplane mode).\n" +
+                            "• Menu-type codes (with options to choose) may need \"Try as call\"."
+                    )
+                    .setPositiveButton("OK", null)
+                    .setNeutralButton("Try as call") { _, _ -> placeCall(code) }
+                    .show()
+            }
+        }
+        try {
+            tm.sendUssdRequest(code, callback, android.os.Handler(android.os.Looper.getMainLooper()))
+        } catch (e: Exception) {
+            waiting.dismiss()
+            toast("Could not send code: ${e.message}")
         }
     }
 
