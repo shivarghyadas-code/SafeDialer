@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="green">#1DB954</color>
+    <color name="red">#E53935</color>
+    <color name="blue">#1E88E5</color>
+    <color name="key_bg">#ECEFF1</color>
+    <color name="call_bg">#121A24</color>
+    <color name="ctrl_off">#2A3644</color>
+    <color name="ctrl_on">#1E88E5</color>
+
+    <style name="Theme.SafeDialer" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/blue</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="CallControl" parent="Widget.Material3.Button">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">92dp</item>
+        <item name="android:layout_columnWeight">1</item>
+        <item name="android:layout_margin">5dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="backgroundTint">@color/ctrl_off</item>
+        <item name="cornerRadius">18dp</item>
+    </style>
+
+    <style name="Theme.SafeDialer.InCall" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/blue</item>
+        <item name="android:windowBackground">@color/call_bg</item>
+        <item name="android:statusBarColor">@color/call_bg</item>
+        <item name="android:navigationBarColor">@color/call_bg</item>
+    </style>
+</resources>

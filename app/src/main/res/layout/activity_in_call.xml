@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/call_bg"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:id="@+id/tvName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingTop="24dp"
+        android:textColor="#FFFFFF"
+        android:textSize="32sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvNumber"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:textColor="#B0BEC5"
+        android:textSize="20sp" />
+
+    <TextView
+        android:id="@+id/tvStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingTop="8dp"
+        android:textColor="#80CBC4"
+        android:textSize="20sp" />
+
+    <TextView
+        android:id="@+id/tvBadges"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingTop="4dp"
+        android:textColor="#FF8A80"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/tvOther"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingTop="4dp"
+        android:textColor="#FFD54F"
+        android:textSize="16sp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- Call controls -->
+    <GridLayout
+        android:id="@+id/gridControls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:columnCount="3">
+
+        <Button android:id="@+id/btnMute" style="@style/CallControl" android:text="🔇\nMute" />
+        <Button android:id="@+id/btnKeypad" style="@style/CallControl" android:text="⌨\nKeypad" />
+        <Button android:id="@+id/btnSpeaker" style="@style/CallControl" android:text="🔊\nSpeaker" />
+        <Button android:id="@+id/btnHold" style="@style/CallControl" android:text="⏸\nHold" />
+        <Button android:id="@+id/btnRecord" style="@style/CallControl" android:text="⏺\nRecord" />
+        <Button android:id="@+id/btnNoise" style="@style/CallControl" android:text="🎧\nNoise cancel" />
+        <Button android:id="@+id/btnAddCall" style="@style/CallControl" android:text="➕\nAdd call" />
+        <Button android:id="@+id/btnMerge" style="@style/CallControl" android:text="🔗\nMerge" />
+        <Button android:id="@+id/btnSwap" style="@style/CallControl" android:text="🔄\nSwap" />
+        <Button android:id="@+id/btnBluetooth" style="@style/CallControl" android:text="🎧\nBluetooth" />
+    </GridLayout>
+
+    <!-- DTMF keypad (for IVR / bank menus) -->
+    <GridLayout
+        android:id="@+id/gridDtmf"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:columnCount="3"
+        android:visibility="gone" />
+
+    <!-- Incoming call buttons -->
+    <LinearLayout
+        android:id="@+id/rowIncoming"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <!-- Phone UNLOCKED: swipe up on green to answer, on red to decline -->
+        <LinearLayout
+            android:id="@+id/rowSwipe"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <com.safedialer.SwipeUpButton
+                android:id="@+id/swipeDecline"
+                android:layout_width="0dp"
+                android:layout_height="230dp"
+                android:layout_weight="1" />
+
+            <com.safedialer.SwipeUpButton
+                android:id="@+id/swipeAnswer"
+                android:layout_width="0dp"
+                android:layout_height="230dp"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <!-- Phone LOCKED: iPhone-style slide to answer -->
+        <LinearLayout
+            android:id="@+id/rowLocked"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:paddingBottom="16dp"
+                android:text="Press a volume button once to silence,\ntwice to decline"
+                android:textColor="#B0BEC5"
+                android:textSize="15sp" />
+
+            <com.safedialer.SlideToAnswerView
+                android:id="@+id/slideAnswer"
+                android:layout_width="match_parent"
+                android:layout_height="80dp"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="8dp"
+                android:layout_marginBottom="12dp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnBlockDecline"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="🚫 Decline and block this number"
+            android:textColor="#FF8A80"
+            android:textSize="17sp" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/btnEnd"
+        android:layout_width="match_parent"
+        android:layout_height="80dp"
+        android:layout_marginTop="12dp"
+        android:backgroundTint="@color/red"
+        android:text="End call"
+        android:textColor="#FFFFFF"
+        android:textSize="22sp" />
+</LinearLayout>

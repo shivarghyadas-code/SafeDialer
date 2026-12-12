@@ -1,0 +1,389 @@
+package com.safedialer
+
+import android.Manifest
+import android.app.role.RoleManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.CallLog
+import android.telecom.TelecomManager
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.GridLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+
+class MainActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_ADD_CALL = "add_call"
+    }
+
+    private lateinit var tvNumber: TextView
+    private lateinit var tvMatch: TextView
+    private lateinit var tvShield: TextView
+    private lateinit var pageKeypad: View
+    private lateinit var pageRecents: View
+    private lateinit var pageBlocking: View
+    private lateinit var tvRecentsEmpty: TextView
+    private lateinit var recentsAdapter: RecentsAdapter
+
+    private var number = StringBuilder()
+
+    private val permLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refreshAll() }
+    private val roleLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refreshAll() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        tvNumber = findViewById(R.id.tvNumber)
+        tvMatch = findViewById(R.id.tvMatch)
+        tvShield = findViewById(R.id.tvShield)
+        pageKeypad = findViewById(R.id.pageKeypad)
+        pageRecents = findViewById(R.id.pageRecents)
+        pageBlocking = findViewById(R.id.pageBlocking)
+        tvRecentsEmpty = findViewById(R.id.tvRecentsEmpty)
+
+        setupKeypad()
+        setupRecents()
+        setupBlocking()
+
+        findViewById<Button>(R.id.tabKeypad).setOnClickListener { show(pageKeypad) }
+        findViewById<Button>(R.id.tabRecents).setOnClickListener { show(pageRecents); loadRecents() }
+        findViewById<Button>(R.id.tabBlocking).setOnClickListener { show(pageBlocking); refreshBlocking() }
+
+        handleIntent(intent)
+        askPermissions()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshAll()
+    }
+
+    private fun handleIntent(i: Intent?) {
+        val data = i?.data
+        if (data?.scheme == "tel") {
+            setNumber(data.schemeSpecificPart ?: "")
+            show(pageKeypad)
+        }
+        if (i?.getBooleanExtra(EXTRA_ADD_CALL, false) == true) {
+            setNumber("")
+            show(pageKeypad)
+            toast("Dial the second number. The first call will be put on hold.")
+        }
+    }
+
+    private fun show(page: View) {
+        for (p in listOf(pageKeypad, pageRecents, pageBlocking)) {
+            p.visibility = if (p == page) View.VISIBLE else View.GONE
+        }
+    }
+
+    private fun refreshAll() {
+        updateShield()
+        if (pageRecents.visibility == View.VISIBLE) loadRecents()
+        if (pageBlocking.visibility == View.VISIBLE) refreshBlocking()
+    }
+
+    // ======================= permissions / roles =======================
+
+    private fun askPermissions() {
+        val perms = mutableListOf(
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_CALL_LOG,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.RECORD_AUDIO
+        )
+        if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
+        val missing = perms.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) permLauncher.launch(missing.toTypedArray())
+        else if (!isDefaultDialer() && !isScreener()) {
+            show(pageBlocking)
+            refreshBlocking()
+        }
+    }
+
+    private fun roleManager() = getSystemService(RoleManager::class.java)
+    private fun isDefaultDialer() = roleManager().isRoleHeld(RoleManager.ROLE_DIALER)
+    private fun isScreener() = roleManager().isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+
+    private fun requestRole(role: String) {
+        val rm = roleManager()
+        if (rm.isRoleAvailable(role) && !rm.isRoleHeld(role)) {
+            roleLauncher.launch(rm.createRequestRoleIntent(role))
+        }
+    }
+
+    private fun updateShield() {
+        tvShield.text = when {
+            isDefaultDialer() -> "🛡 Spam protection ON  ·  ${BlockRules.totalBlocked(this)} calls blocked"
+            isScreener() -> "🛡 Spam protection ON (blocker mode)  ·  ${BlockRules.totalBlocked(this)} blocked"
+            else -> "⚠ Spam protection OFF — open the Blocking tab"
+        }
+    }
+
+    // ======================= keypad =======================
+
+    private fun setupKeypad() {
+        Keypad.build(
+            findViewById<GridLayout>(R.id.gridKeypad), 72,
+            ContextCompat.getColor(this, R.color.key_bg), 0xFF263238.toInt(),
+            onKey = { c -> append(c) },
+            onLongKey = { c -> if (c == '0') { append('+'); true } else false }
+        )
+        findViewById<Button>(R.id.btnBackspace).apply {
+            setOnClickListener { if (number.isNotEmpty()) setNumber(number.dropLast(1).toString()) }
+            setOnLongClickListener { setNumber(""); true }
+        }
+        findViewById<Button>(R.id.btnCall).setOnClickListener { callTyped() }
+    }
+
+    private fun append(c: Char) {
+        setNumber(number.toString() + c)
+        val s = number.toString()
+        // Like Samsung: *#06# and *#*#…#*#* work instantly without pressing Call.
+        if (SpecialCodes.isInstant(s)) runSpecial(s)
+    }
+
+    private fun setNumber(s: String) {
+        number = StringBuilder(s)
+        tvNumber.text = s
+        tvMatch.text = if (s.length >= 3 && !SpecialCodes.isMmi(s))
+            BlockRules.contactName(this, s)
+                ?: CallerId.saved(this, s)?.let { "$it (registered name)" }
+                ?: "" else ""
+    }
+
+    private fun callTyped() {
+        val s = number.toString().trim()
+        if (s.isEmpty()) {
+            // Like most phones: empty Call button fills the last dialled number.
+            lastOutgoing()?.let { setNumber(it) }
+            return
+        }
+        if (SpecialCodes.isMmi(s)) runSpecial(s) else placeCall(s)
+    }
+
+    private fun runSpecial(s: String) {
+        when (val r = SpecialCodes.run(this, s)) {
+            is SpecialCodes.Result.Handled -> { setNumber(""); r.message?.let { toast(it) } }
+            is SpecialCodes.Result.Refused -> {
+                AlertDialog.Builder(this).setTitle("Not allowed").setMessage(r.message)
+                    .setPositiveButton("OK", null).show()
+                setNumber("")
+            }
+            SpecialCodes.Result.PlaceAsCall -> { placeCall(s); setNumber("") }
+            SpecialCodes.Result.NotSpecial -> placeCall(s)
+        }
+    }
+
+    private fun placeCall(n: String) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            permLauncher.launch(arrayOf(Manifest.permission.CALL_PHONE)); return
+        }
+        try {
+            getSystemService(TelecomManager::class.java)
+                .placeCall(Uri.fromParts("tel", n, null), Bundle())
+        } catch (e: Exception) {
+            toast("Could not place call: ${e.message}")
+        }
+    }
+
+    private fun lastOutgoing(): String? = try {
+        contentResolver.query(
+            CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls.NUMBER),
+            "${CallLog.Calls.TYPE} = ${CallLog.Calls.OUTGOING_TYPE}", null,
+            "${CallLog.Calls.DATE} DESC"
+        )?.use { if (it.moveToFirst()) it.getString(0) else null }
+    } catch (e: Exception) { null }
+
+    // ======================= recents =======================
+
+    private fun setupRecents() {
+        recentsAdapter = RecentsAdapter(
+            onClick = { placeCall(it.number) },
+            onLongClick = { c -> recentMenu(c) }
+        )
+        findViewById<RecyclerView>(R.id.rvRecents).apply {
+            layoutManager = LinearLayoutManager(this@MainActivity)
+            adapter = recentsAdapter
+        }
+    }
+
+    private fun recentMenu(c: RecentCall) {
+        if (c.number.isBlank()) return
+        val options = arrayOf("📞 Call", "🚫 Block this number", "📋 Copy number", "✏ Edit before call")
+        AlertDialog.Builder(this)
+            .setTitle(c.name ?: c.number)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> placeCall(c.number)
+                    1 -> {
+                        BlockRules.blockNumber(this, c.number)
+                        toast("Blocked. This number will not ring again.")
+                    }
+                    2 -> {
+                        getSystemService(ClipboardManager::class.java)
+                            .setPrimaryClip(ClipData.newPlainText("number", c.number))
+                        toast("Copied")
+                    }
+                    3 -> { setNumber(c.number); show(pageKeypad) }
+                }
+            }
+            .show()
+    }
+
+    private fun loadRecents() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            recentsAdapter.items = emptyList()
+            tvRecentsEmpty.visibility = View.VISIBLE
+            return
+        }
+        val list = mutableListOf<RecentCall>()
+        try {
+            contentResolver.query(
+                CallLog.Calls.CONTENT_URI,
+                arrayOf(
+                    CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE,
+                    CallLog.Calls.DATE, CallLog.Calls.DURATION
+                ),
+                null, null, "${CallLog.Calls.DATE} DESC"
+            )?.use { cur ->
+                while (cur.moveToNext() && list.size < 300) {
+                    val num = cur.getString(0) ?: ""
+                    list += RecentCall(
+                        number = num,
+                        // Contact name, or else the registered caller-ID name seen earlier.
+                        name = cur.getString(1)?.takeIf { it.isNotBlank() }
+                            ?: CallerId.saved(this, num),
+                        type = cur.getInt(2),
+                        date = cur.getLong(3),
+                        duration = cur.getLong(4)
+                    )
+                }
+            }
+        } catch (_: Exception) {
+        }
+        recentsAdapter.items = list
+        tvRecentsEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    // ======================= blocking settings =======================
+
+    private fun setupBlocking() {
+        findViewById<Button>(R.id.btnMakeDefault).setOnClickListener {
+            requestRole(RoleManager.ROLE_DIALER)
+        }
+        findViewById<Button>(R.id.btnScreenerOnly).setOnClickListener {
+            requestRole(RoleManager.ROLE_CALL_SCREENING)
+        }
+
+        fun bindSwitch(id: Int, key: String) {
+            val sw = findViewById<SwitchCompat>(id)
+            sw.isChecked = BlockRules.isOn(this, key)
+            sw.setOnCheckedChangeListener { _, on -> BlockRules.setOn(this, key, on) }
+        }
+        bindSwitch(R.id.swTelemarketing, BlockRules.KEY_TELEMARKETING)
+        bindSwitch(R.id.swInternational, BlockRules.KEY_INTERNATIONAL)
+        bindSwitch(R.id.swHidden, BlockRules.KEY_HIDDEN)
+        bindSwitch(R.id.swContactsOnly, BlockRules.KEY_CONTACTS_ONLY)
+
+        val etCountry = findViewById<EditText>(R.id.etCountry)
+        etCountry.setText(BlockRules.countryCode(this))
+        etCountry.setOnFocusChangeListener { _, has ->
+            if (!has) BlockRules.setCountryCode(this, etCountry.text.toString())
+        }
+
+        val etPrefix = findViewById<EditText>(R.id.etPrefix)
+        findViewById<Button>(R.id.btnAddPrefix).setOnClickListener {
+            BlockRules.addPrefix(this, etPrefix.text.toString())
+            etPrefix.setText("")
+            refreshBlocking()
+        }
+        val etNum = findViewById<EditText>(R.id.etBlockNumber)
+        findViewById<Button>(R.id.btnAddNumber).setOnClickListener {
+            BlockRules.blockNumber(this, etNum.text.toString())
+            etNum.setText("")
+            refreshBlocking()
+        }
+    }
+
+    private fun refreshBlocking() {
+        val status = findViewById<TextView>(R.id.tvRoleStatus)
+        status.text = when {
+            isDefaultDialer() -> "✅ Safe Dialer is your Phone app. Blocking, recording, hold and noise cancel are active."
+            isScreener() -> "✅ Blocker mode: Samsung Phone is still used for calls; Safe Dialer silently blocks spam (only numbers not in contacts are checked)."
+            else -> "⚠ Not active yet. Tap one of the buttons below."
+        }
+        findViewById<Button>(R.id.btnMakeDefault).visibility =
+            if (isDefaultDialer()) View.GONE else View.VISIBLE
+        findViewById<Button>(R.id.btnScreenerOnly).visibility =
+            if (isDefaultDialer() || isScreener()) View.GONE else View.VISIBLE
+
+        val sb = StringBuilder("Calls blocked so far: ${BlockRules.totalBlocked(this)}")
+        for (r in BlockReason.values()) {
+            val n = BlockRules.countFor(this, r)
+            if (n > 0) sb.append("\n   • ${r.label}: $n")
+        }
+        findViewById<TextView>(R.id.tvBlockedCount).text = sb
+
+        fillList(findViewById(R.id.listPrefixes), BlockRules.prefixes(this)) {
+            BlockRules.removePrefix(this, it); refreshBlocking()
+        }
+        fillList(findViewById(R.id.listNumbers), BlockRules.numbers(this)) {
+            BlockRules.unblockNumber(this, it); refreshBlocking()
+        }
+        updateShield()
+    }
+
+    private fun fillList(container: LinearLayout, items: List<String>, onRemove: (String) -> Unit) {
+        container.removeAllViews()
+        for (item in items) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            val tv = TextView(this).apply {
+                text = item; textSize = 17f
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val btn = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+                text = "Remove"
+                setOnClickListener { onRemove(item) }
+            }
+            row.addView(tv); row.addView(btn)
+            container.addView(row)
+        }
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+}
