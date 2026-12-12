@@ -30,6 +30,7 @@ class InCallActivity : AppCompatActivity() {
 
     companion object {
         const val ACTION_ANSWER = "com.safedialer.ANSWER"
+        private const val MIN_TONE_MS = 200L
     }
 
     private lateinit var tvName: TextView
@@ -39,6 +40,18 @@ class InCallActivity : AppCompatActivity() {
     private lateinit var tvOther: TextView
     private lateinit var gridControls: GridLayout
     private lateinit var gridDtmf: GridLayout
+    private lateinit var tvDtmf: TextView
+
+    // ---- in-call keypad (DTMF) ----
+    private val dtmfDigits = StringBuilder()
+    private var dtmfForCall: Call? = null   // digits shown belong to this call
+    private var toneCall: Call? = null      // call that is playing a tone right now
+    private var toneStartedAt = 0L
+    private var pressedByTouch = false
+    private val stopTone = Runnable {
+        try { toneCall?.stopDtmfTone() } catch (_: Exception) { }
+        toneCall = null
+    }
     private lateinit var rowIncoming: View
     private lateinit var btnEnd: Button
     private lateinit var btnMute: Button
@@ -101,10 +114,20 @@ class InCallActivity : AppCompatActivity() {
         btnSwap = findViewById(R.id.btnSwap)
         btnBluetooth = findViewById(R.id.btnBluetooth)
 
+        tvDtmf = findViewById(R.id.tvDtmf)
         Keypad.build(
             gridDtmf, 64,
             ContextCompat.getColor(this, R.color.ctrl_off), 0xFFFFFFFF.toInt(),
-            onKey = { c -> sendDtmf(c) }
+            // A click with no finger-down before it (e.g. TalkBack) still sends a short tone.
+            onKey = { c ->
+                if (pressedByTouch) {
+                    pressedByTouch = false
+                } else {
+                    dtmfDown(c); dtmfUp()
+                }
+            },
+            onPress = { c -> pressedByTouch = true; dtmfDown(c) },
+            onRelease = { _ -> dtmfUp() }
         )
 
         // ---- incoming: swipe up (unlocked) / slide to answer (locked) ----
@@ -266,6 +289,8 @@ class InCallActivity : AppCompatActivity() {
     override fun onStop() {
         CallManager.removeListener(listener)
         handler.removeCallbacks(ticker)
+        handler.removeCallbacks(stopTone)
+        stopTone.run()
         super.onStop()
     }
 
@@ -275,10 +300,38 @@ class InCallActivity : AppCompatActivity() {
         handler.postDelayed({ toast(RecordingService.lastMessage); render() }, 700)
     }
 
-    private fun sendDtmf(c: Char) {
-        val call = CallManager.primary() ?: return
-        call.playDtmfTone(c)
-        handler.postDelayed({ call.stopDtmfTone() }, 180)
+    /**
+     * Finger down on a key: send the tone to the other person and show the digit.
+     * The tone keeps playing until the finger is lifted (like Samsung's dialer),
+     * so the network always gets a long-enough tone. Only one tone at a time:
+     * a new key first stops the previous tone, so fast typing never loses a digit.
+     */
+    private fun dtmfDown(c: Char) {
+        val call = CallManager.active ?: CallManager.primary() ?: return
+        handler.removeCallbacks(stopTone)
+        if (toneCall != null) stopTone.run()
+
+        try {
+            call.playDtmfTone(c)
+            toneCall = call
+            toneStartedAt = SystemClock.uptimeMillis()
+        } catch (_: Exception) {
+        }
+        // Safety: never leave a tone stuck on if the finger-up is lost.
+        handler.postDelayed(stopTone, 5000)
+
+        if (dtmfForCall !== call) { dtmfDigits.clear(); dtmfForCall = call }
+        dtmfDigits.append(c)
+        tvDtmf.text = dtmfDigits.toString()
+        gridDtmf.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    /** Finger up: stop the tone, but let it last at least MIN_TONE_MS in total. */
+    private fun dtmfUp() {
+        if (toneCall == null) return
+        handler.removeCallbacks(stopTone)
+        val played = SystemClock.uptimeMillis() - toneStartedAt
+        handler.postDelayed(stopTone, (MIN_TONE_MS - played).coerceAtLeast(0))
     }
 
     private fun setOn(b: Button, on: Boolean) {
@@ -373,6 +426,12 @@ class InCallActivity : AppCompatActivity() {
         // Hide the big grid while the DTMF keypad is open, to keep it simple.
         gridControls.visibility =
             if (ringing || gridDtmf.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        // Digits typed on the keypad show above it while it is open.
+        if (dtmfForCall != null && dtmfForCall !== CallManager.active && dtmfForCall !== call) {
+            dtmfDigits.clear(); dtmfForCall = null   // that call is over → start fresh
+        }
+        tvDtmf.text = dtmfDigits.toString()
+        tvDtmf.visibility = if (gridDtmf.visibility == View.VISIBLE) View.VISIBLE else View.GONE
         if (gridDtmf.visibility == View.VISIBLE) {
             btnEnd.text = "Hide keypad"
             btnEnd.setOnClickListener { gridDtmf.visibility = View.GONE; render() }

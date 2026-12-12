@@ -1,0 +1,56 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build release APK
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          V=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
+          TAG="v$V"
+          if gh release view "$TAG" >/dev/null 2>&1; then TAG="v$V.${{ github.run_number }}"; fi
+          cp app/build/outputs/apk/release/app-release.apk SafeDialer.apk
+          gh release create "$TAG" SafeDialer.apk --title "Safe Dialer $TAG" \
+            --notes "${NOTES:-Safe Dialer build}" --latest
+
+      - name: Save failure log
+        if: failure()
+        run: |
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          cp build.log /tmp/failure.log 2>/dev/null || echo "no build.log" > /tmp/failure.log
+          git checkout --orphan build-log
+          git rm -rf . >/dev/null 2>&1 || true
+          cp /tmp/failure.log failure.log
+          git add failure.log
+          git commit -m "Build failure log (run ${{ github.run_number }})"
+          git push -f origin build-log

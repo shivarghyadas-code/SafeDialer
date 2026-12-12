@@ -76,6 +76,20 @@
         <Button android:id="@+id/btnBluetooth" style="@style/CallControl" android:text="🎧\nBluetooth" />
     </GridLayout>
 
+    <!-- Digits typed on the in-call keypad (like Samsung's dialer) -->
+    <TextView
+        android:id="@+id/tvDtmf"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"
+        android:ellipsize="start"
+        android:gravity="center"
+        android:minHeight="48dp"
+        android:singleLine="true"
+        android:textColor="#FFFFFF"
+        android:textSize="34sp"
+        android:visibility="gone" />
+
     <!-- DTMF keypad (for IVR / bank menus) -->
     <GridLayout
         android:id="@+id/gridDtmf"

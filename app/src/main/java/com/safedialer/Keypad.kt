@@ -2,6 +2,7 @@ package com.safedialer
 
 import android.content.res.ColorStateList
 import android.util.TypedValue
+import android.view.MotionEvent
 import android.widget.GridLayout
 import com.google.android.material.button.MaterialButton
 
@@ -20,7 +21,10 @@ object Keypad {
         bg: Int,
         fg: Int,
         onKey: (Char) -> Unit,
-        onLongKey: ((Char) -> Boolean)? = null
+        onLongKey: ((Char) -> Boolean)? = null,
+        // In-call keypad: finger down = start the tone, finger up = stop it.
+        onPress: ((Char) -> Unit)? = null,
+        onRelease: ((Char) -> Unit)? = null
     ) {
         grid.removeAllViews()
         val ctx = grid.context
@@ -41,6 +45,15 @@ object Keypad {
             val c = digit[0]
             b.setOnClickListener { onKey(c) }
             if (onLongKey != null) b.setOnLongClickListener { onLongKey(c) }
+            if (onPress != null || onRelease != null) {
+                b.setOnTouchListener { _, ev ->
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> onPress?.invoke(c)
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> onRelease?.invoke(c)
+                    }
+                    false // let the button still show its press ripple
+                }
+            }
             val lp = GridLayout.LayoutParams(
                 GridLayout.spec(GridLayout.UNDEFINED, 1f),
                 GridLayout.spec(GridLayout.UNDEFINED, 1f)
