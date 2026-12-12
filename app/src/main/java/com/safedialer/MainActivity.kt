@@ -40,6 +40,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pageBlocking: View
     private lateinit var tvRecentsEmpty: TextView
     private lateinit var recentsAdapter: RecentsAdapter
+    private lateinit var pageContacts: View
+    private lateinit var contactsAdapter: ContactsAdapter
+    private lateinit var etSearch: EditText
+    private lateinit var tvContactsInfo: TextView
+    private lateinit var rvContacts: RecyclerView
+    private var allContacts: List<ContactItem> = emptyList()
 
     private var number = StringBuilder()
 
@@ -59,13 +65,16 @@ class MainActivity : AppCompatActivity() {
         pageRecents = findViewById(R.id.pageRecents)
         pageBlocking = findViewById(R.id.pageBlocking)
         tvRecentsEmpty = findViewById(R.id.tvRecentsEmpty)
+        pageContacts = findViewById(R.id.pageContacts)
 
         setupKeypad()
         setupRecents()
+        setupContacts()
         setupBlocking()
 
         findViewById<Button>(R.id.tabKeypad).setOnClickListener { show(pageKeypad) }
         findViewById<Button>(R.id.tabRecents).setOnClickListener { show(pageRecents); loadRecents() }
+        findViewById<Button>(R.id.tabContacts).setOnClickListener { show(pageContacts); loadContacts() }
         findViewById<Button>(R.id.tabBlocking).setOnClickListener { show(pageBlocking); refreshBlocking() }
 
         handleIntent(intent)
@@ -96,7 +105,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun show(page: View) {
-        for (p in listOf(pageKeypad, pageRecents, pageBlocking)) {
+        for (p in listOf(pageKeypad, pageRecents, pageContacts, pageBlocking)) {
             p.visibility = if (p == page) View.VISIBLE else View.GONE
         }
     }
@@ -104,6 +113,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshAll() {
         updateShield()
         if (pageRecents.visibility == View.VISIBLE) loadRecents()
+        if (pageContacts.visibility == View.VISIBLE) loadContacts()
         if (pageBlocking.visibility == View.VISIBLE) refreshBlocking()
     }
 
@@ -295,6 +305,108 @@ class MainActivity : AppCompatActivity() {
         }
         recentsAdapter.items = list
         tvRecentsEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    // ======================= contacts (A–Z) =======================
+
+    private val indexLetters = listOf("★") + ('A'..'Z').map { it.toString() } + listOf("#")
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun setupContacts() {
+        etSearch = findViewById(R.id.etSearch)
+        tvContactsInfo = findViewById(R.id.tvContactsInfo)
+        rvContacts = findViewById(R.id.rvContacts)
+        contactsAdapter = ContactsAdapter { c -> ContactSheet.show(this, c) { placeCall(it) } }
+        rvContacts.layoutManager = LinearLayoutManager(this)
+        rvContacts.adapter = contactsAdapter
+
+        etSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { applyContactFilter() }
+        })
+
+        findViewById<Button>(R.id.btnAddContact).setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_INSERT, android.provider.ContactsContract.Contacts.CONTENT_URI))
+            } catch (_: Exception) {
+                toast("No Contacts app found.")
+            }
+        }
+
+        // A–Z side bar: tap or drag a letter to jump to that section.
+        val bar = findViewById<LinearLayout>(R.id.indexBar)
+        val bubble = findViewById<TextView>(R.id.tvIndexBubble)
+        for (l in indexLetters) {
+            bar.addView(TextView(this).apply {
+                text = l
+                textSize = 11f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(0xFF1E88E5.toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+                )
+            })
+        }
+        bar.setOnTouchListener { v, e ->
+            val inner = v.height - v.paddingTop - v.paddingBottom
+            if (inner <= 0) return@setOnTouchListener false
+            val i = (((e.y - v.paddingTop) / inner) * indexLetters.size).toInt()
+                .coerceIn(0, indexLetters.size - 1)
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_MOVE -> {
+                    bubble.text = indexLetters[i]
+                    bubble.visibility = View.VISIBLE
+                    jumpToSection(i)
+                }
+                else -> bubble.visibility = View.GONE
+            }
+            true
+        }
+    }
+
+    /** Scrolls to the chosen letter, or the next letter that has contacts. */
+    private fun jumpToSection(index: Int) {
+        val pos = contactsAdapter.sectionPositions
+        for (i in index until indexLetters.size) {
+            val p = pos[indexLetters[i]] ?: continue
+            (rvContacts.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(p, 0)
+            return
+        }
+    }
+
+    private fun loadContacts() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            tvContactsInfo.text = "Allow Contacts permission to see your contacts."
+            permLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
+            return
+        }
+        tvContactsInfo.text = "Loading…"
+        Thread {
+            val list = ContactsRepo.load(applicationContext)
+            runOnUiThread {
+                allContacts = list
+                applyContactFilter()
+            }
+        }.start()
+    }
+
+    private fun applyContactFilter() {
+        val q = etSearch.text.toString().trim()
+        val digits = q.filter { it.isDigit() }
+        val shown = if (q.isEmpty()) allContacts else allContacts.filter { c ->
+            c.name.contains(q, ignoreCase = true) ||
+                (digits.length >= 3 && c.numbers.any { it.number.filter { ch -> ch.isDigit() }.contains(digits) })
+        }
+        contactsAdapter.submit(shown, showFavourites = q.isEmpty())
+        val wa = shown.count { it.hasWhatsApp }
+        tvContactsInfo.text = when {
+            allContacts.isEmpty() -> "No contacts with phone numbers."
+            q.isEmpty() -> "${allContacts.size} contacts  ·  $wa on WhatsApp"
+            else -> "${shown.size} found"
+        }
     }
 
     // ======================= blocking settings =======================

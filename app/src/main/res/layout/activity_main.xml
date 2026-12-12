@@ -113,6 +113,88 @@
                 android:layout_height="match_parent" />
         </LinearLayout>
 
+        <!-- ===================== CONTACTS (A–Z) ===================== -->
+        <FrameLayout
+            android:id="@+id/pageContacts"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp">
+
+                    <EditText
+                        android:id="@+id/etSearch"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:hint="🔍 Search name or number"
+                        android:imeOptions="actionSearch"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:textSize="18sp" />
+
+                    <Button
+                        android:id="@+id/btnAddContact"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="➕ New" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvContactsInfo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="16dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="16dp"
+                    android:textColor="#78909C"
+                    android:textSize="14sp" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvContacts"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+            </LinearLayout>
+
+            <!-- A–Z quick-jump bar on the right edge -->
+            <LinearLayout
+                android:id="@+id/indexBar"
+                android:layout_width="30dp"
+                android:layout_height="match_parent"
+                android:layout_gravity="end"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingTop="64dp"
+                android:paddingBottom="8dp" />
+
+            <!-- Big letter bubble shown while dragging on the A–Z bar -->
+            <TextView
+                android:id="@+id/tvIndexBubble"
+                android:layout_width="96dp"
+                android:layout_height="96dp"
+                android:layout_gravity="center"
+                android:background="@drawable/circle"
+                android:gravity="center"
+                android:textColor="#FFFFFF"
+                android:textSize="44sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </FrameLayout>
+
         <!-- ===================== BLOCKING ===================== -->
         <ScrollView
             android:id="@+id/pageBlocking"
@@ -322,8 +404,10 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:text="⌨ Keypad"
-            android:textSize="16sp" />
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:text="⌨\nKeypad"
+            android:textSize="13sp" />
 
         <Button
             android:id="@+id/tabRecents"
@@ -331,8 +415,21 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:text="🕘 Recents"
-            android:textSize="16sp" />
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:text="🕘\nRecents"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/tabContacts"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:text="👤\nContacts"
+            android:textSize="13sp" />
 
         <Button
             android:id="@+id/tabBlocking"
@@ -340,7 +437,9 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:text="🛡 Blocking"
-            android:textSize="16sp" />
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:text="🛡\nBlocking"
+            android:textSize="13sp" />
     </LinearLayout>
 </LinearLayout>
