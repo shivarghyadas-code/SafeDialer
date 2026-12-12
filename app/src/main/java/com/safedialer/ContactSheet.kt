@@ -29,7 +29,12 @@ object ContactSheet {
 
     private const val WHATSAPP_GREEN = 0xFF25D366.toInt()
 
-    fun show(act: AppCompatActivity, c: ContactItem, placeCall: (String) -> Unit) {
+    fun show(
+        act: AppCompatActivity,
+        c: ContactItem,
+        placeCall: (String) -> Unit,
+        onChanged: () -> Unit = {}
+    ) {
         val d = act.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
 
@@ -136,22 +141,29 @@ object ContactSheet {
             })
         }
 
-        // ---- open / edit in the Contacts app ----
-        root.addView(MaterialButton(
-            act, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
-        ).apply {
-            text = "✏  Edit in Contacts app"
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) }
-            setOnClickListener {
-                dialog.dismiss()
-                start(act, Intent(
-                    Intent.ACTION_VIEW,
-                    ContactsContract.Contacts.getLookupUri(c.id, c.lookupKey)
-                ))
-            }
+        // ---- edit / favourite / delete — all inside Safe Dialer ----
+        val manage = buttonRow(act).apply { setPadding(0, dp(10), 0, 0) }
+        manage.addView(actionButton(act, "✏ Edit", 0xFF546E7A.toInt()) {
+            dialog.dismiss()
+            ContactEditor.show(act, c, onDone = onChanged)
         })
+        manage.addView(actionButton(
+            act, if (c.starred) "☆ Unfavourite" else "★ Favourite", 0xFFFB8C00.toInt()
+        ) {
+            val err = ContactWriter.setStarred(act, c.id, !c.starred)
+            Toast.makeText(
+                act,
+                err ?: if (c.starred) "Removed from Favourites" else "Added to Favourites",
+                Toast.LENGTH_SHORT
+            ).show()
+            dialog.dismiss()
+            onChanged()
+        })
+        manage.addView(actionButton(act, "🗑 Delete", 0xFFE53935.toInt()) {
+            dialog.dismiss()
+            ContactEditor.confirmDelete(act, c, onChanged)
+        })
+        root.addView(manage)
 
         dialog.setContentView(ScrollView(act).apply { addView(root) })
         dialog.behavior.peekHeight = (act.resources.displayMetrics.heightPixels * 0.75).toInt()

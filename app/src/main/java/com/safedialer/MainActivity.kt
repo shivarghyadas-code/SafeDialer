@@ -125,6 +125,8 @@ class MainActivity : AppCompatActivity() {
             Manifest.permission.READ_PHONE_STATE,
             Manifest.permission.READ_CALL_LOG,
             Manifest.permission.READ_CONTACTS,
+            Manifest.permission.WRITE_CONTACTS,
+            Manifest.permission.GET_ACCOUNTS,
             Manifest.permission.RECORD_AUDIO
         )
         if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
@@ -183,10 +185,17 @@ class MainActivity : AppCompatActivity() {
     private fun setNumber(s: String) {
         number = StringBuilder(s)
         tvNumber.text = s
-        tvMatch.text = if (s.length >= 3 && !SpecialCodes.isMmi(s))
-            BlockRules.contactName(this, s)
-                ?: CallerId.saved(this, s)?.let { "$it (registered name)" }
-                ?: "" else ""
+        val contact = if (s.length >= 3 && !SpecialCodes.isMmi(s)) BlockRules.contactName(this, s) else null
+        tvMatch.setOnClickListener(null)
+        tvMatch.text = when {
+            s.length < 3 || SpecialCodes.isMmi(s) -> ""
+            contact != null -> contact
+            else -> {
+                // Unknown number: offer to save it right here.
+                tvMatch.setOnClickListener { newContact(number.toString()) }
+                (CallerId.saved(this, s)?.let { "$it (registered name)\n" } ?: "") + "➕ Add to contacts"
+            }
+        }
     }
 
     private fun callTyped() {
@@ -371,7 +380,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun recentMenu(c: RecentCall) {
         if (c.number.isBlank()) return
-        val options = arrayOf("📞 Call", "🚫 Block this number", "📋 Copy number", "✏ Edit before call")
+        val options = arrayOf(
+            "📞 Call", "🚫 Block this number", "📋 Copy number", "✏ Edit before call",
+            "➕ Save to contacts"
+        )
         AlertDialog.Builder(this)
             .setTitle(c.name ?: c.number)
             .setItems(options) { _, which ->
@@ -387,6 +399,7 @@ class MainActivity : AppCompatActivity() {
                         toast("Copied")
                     }
                     3 -> { setNumber(c.number); show(pageKeypad) }
+                    4 -> newContact(c.number)
                 }
             }
             .show()
@@ -438,7 +451,9 @@ class MainActivity : AppCompatActivity() {
         etSearch = findViewById(R.id.etSearch)
         tvContactsInfo = findViewById(R.id.tvContactsInfo)
         rvContacts = findViewById(R.id.rvContacts)
-        contactsAdapter = ContactsAdapter { c -> ContactSheet.show(this, c) { placeCall(it) } }
+        contactsAdapter = ContactsAdapter { c ->
+            ContactSheet.show(this, c, placeCall = { placeCall(it) }, onChanged = { loadContacts() })
+        }
         rvContacts.layoutManager = LinearLayoutManager(this)
         rvContacts.adapter = contactsAdapter
 
@@ -448,13 +463,7 @@ class MainActivity : AppCompatActivity() {
             override fun afterTextChanged(s: android.text.Editable?) { applyContactFilter() }
         })
 
-        findViewById<Button>(R.id.btnAddContact).setOnClickListener {
-            try {
-                startActivity(Intent(Intent.ACTION_INSERT, android.provider.ContactsContract.Contacts.CONTENT_URI))
-            } catch (_: Exception) {
-                toast("No Contacts app found.")
-            }
-        }
+        findViewById<Button>(R.id.btnAddContact).setOnClickListener { newContact(null) }
 
         // A–Z side bar: tap or drag a letter to jump to that section.
         val bar = findViewById<LinearLayout>(R.id.indexBar)
@@ -484,6 +493,25 @@ class MainActivity : AppCompatActivity() {
                 else -> bubble.visibility = View.GONE
             }
             true
+        }
+    }
+
+    /** Opens the in-app "New contact" form (asks for contacts permission first). */
+    private fun newContact(number: String?) {
+        val needed = listOf(
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.WRITE_CONTACTS,
+            Manifest.permission.GET_ACCOUNTS
+        ).filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (needed.isNotEmpty()) {
+            permLauncher.launch(needed.toTypedArray())
+            toast("Allow Contacts permission, then tap again.")
+            return
+        }
+        ContactEditor.show(this, null, prefillNumber = number) {
+            loadContacts()
+            setNumber(tvNumber.text.toString()) // refresh the name shown under the keypad
+            if (pageRecents.visibility == View.VISIBLE) loadRecents()
         }
     }
 

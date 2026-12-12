@@ -24,6 +24,7 @@
 | Phone **unlocked** | Two round buttons — **swipe up** green to answer, **swipe up** red to decline (a tap alone does nothing, so no pocket answers) |
 | Contacts tab (A–Z) | ★ Favourites first, then A, B, C … Z sections and #; A–Z side bar to jump; search by name or number |
 | Contact details | All numbers of a person (Mobile / Home / Work…), which numbers have WhatsApp, emails; buttons for Call, Message, WhatsApp chat, WhatsApp voice & video call; edit in Contacts app |
+| Add / edit / delete contacts | Done inside Safe Dialer — no Contacts app needed. New contacts are saved to the **Google (Gmail) account** and synced to contacts.google.com. Several numbers per contact, emails, ★ favourite. Save straight from Recents or the keypad |
 | Volume button while ringing | 1st press = silence ringtone, 2nd press = decline |
 
 Real bank service calls (1600-series) are **not** blocked.

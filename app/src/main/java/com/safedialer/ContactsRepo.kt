@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 data class PhoneEntry(
     val number: String,
     val label: String,                  // Mobile, Home, Work, …
+    val type: Int = Phone.TYPE_MOBILE,  // Phone.TYPE_* (for editing)
     var whatsAppChatId: Long? = null,   // Data row ids WhatsApp registers for this number
     var whatsAppVoiceId: Long? = null,
     var whatsAppVideoId: Long? = null,
@@ -104,7 +105,7 @@ object ContactsRepo {
                                 val label = Phone.getTypeLabel(
                                     ctx.resources, c.getInt(7), c.getString(8) ?: ""
                                 ).toString()
-                                item.numbers += PhoneEntry(data1, label)
+                                item.numbers += PhoneEntry(data1, label, c.getInt(7))
                             }
                         }
                         Email.CONTENT_ITEM_TYPE ->
