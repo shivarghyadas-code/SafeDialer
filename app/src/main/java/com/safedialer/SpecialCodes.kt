@@ -24,6 +24,34 @@ object SpecialCodes {
         data class Refused(val message: String) : Result()
         /** USSD code – the caller should place it as a call. */
         object PlaceAsCall : Result()
+        /** *#06# – IMEI list, or empty if Android does not let this app read it. */
+        data class Imei(val lines: List<String>) : Result()
+    }
+
+    /**
+     * Reads IMEI(s) for every SIM slot. Android 10+ only lets built-in / privileged
+     * apps read the IMEI, so this may return an empty list; the caller then opens
+     * Settings > About phone, where Samsung shows the IMEI.
+     */
+    @SuppressLint("MissingPermission", "HardwareIds")
+    fun readImeis(ctx: Context): List<String> {
+        val tel = ctx.getSystemService(TelephonyManager::class.java) ?: return emptyList()
+        val slots = try {
+            if (android.os.Build.VERSION.SDK_INT >= 30) tel.activeModemCount
+            else @Suppress("DEPRECATION") tel.phoneCount
+        } catch (e: Exception) { 1 }
+        val out = mutableListOf<String>()
+        for (slot in 0 until slots.coerceAtLeast(1)) {
+            try {
+                val imei = tel.getImei(slot)
+                if (!imei.isNullOrBlank()) {
+                    out += if (slots > 1) "IMEI ${slot + 1}:  $imei" else "IMEI:  $imei"
+                }
+            } catch (_: Exception) {
+                return emptyList() // SecurityException: not allowed for this app
+            }
+        }
+        return out
     }
 
     // GSM service codes for call forwarding / divert:
@@ -62,6 +90,9 @@ object SpecialCodes {
                     "forwarding codes to steal OTP calls."
             )
         }
+
+        // *#06# is handled by the phone app itself (never sent to the network).
+        if (s == "*#06#") return Result.Imei(readImeis(ctx))
 
         val telecom = ctx.getSystemService(TelecomManager::class.java)
         val tel = ctx.getSystemService(TelephonyManager::class.java)

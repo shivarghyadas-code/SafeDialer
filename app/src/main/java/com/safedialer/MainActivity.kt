@@ -207,8 +207,44 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("OK", null).show()
                 setNumber("")
             }
+            is SpecialCodes.Result.Imei -> { setNumber(""); showImei(r.lines) }
             SpecialCodes.Result.PlaceAsCall -> { placeCall(s); setNumber("") }
             SpecialCodes.Result.NotSpecial -> placeCall(s)
+        }
+    }
+
+    /** *#06# result: show the IMEI(s), or open About phone where Samsung lists them. */
+    private fun showImei(lines: List<String>) {
+        val openAbout = {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_DEVICE_INFO_SETTINGS))
+            } catch (_: Exception) {
+                startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+            }
+        }
+        if (lines.isNotEmpty()) {
+            val text = lines.joinToString("\n")
+            AlertDialog.Builder(this)
+                .setTitle("IMEI")
+                .setMessage(text)
+                .setPositiveButton("OK", null)
+                .setNeutralButton("Copy") { _, _ ->
+                    getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(ClipData.newPlainText("IMEI", text))
+                    toast("IMEI copied")
+                }
+                .show()
+        } else {
+            AlertDialog.Builder(this)
+                .setTitle("IMEI")
+                .setMessage(
+                    "Android only lets the phone's built-in app read the IMEI directly.\n\n" +
+                        "Tap \"Open About phone\" — the IMEI is shown there " +
+                        "(Samsung: Settings › About phone › IMEI)."
+                )
+                .setPositiveButton("Open About phone") { _, _ -> openAbout() }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
     }
 
